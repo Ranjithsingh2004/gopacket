@@ -1185,7 +1185,7 @@ func (m *Dot11) decodeFromBytes(data []byte, df gopacket.DecodeFeedback, hasFCS 
 			lac := &Dot11LinkAdapationControl{}
 			ht.LinkAdapationControl = lac
 			lac.TRQ = data[offset]&0x2 != 0
-			lac.MFSI = data[offset]>>6&0x3 + data[offset+1]&0x1<<3
+			lac.MFSI = data[offset]>>6&0x3 + data[offset+1]&0x1<<2
 			if data[offset]&0x3C == 0x38 { // ASEL
 				lac.ASEL = &Dot11ASEL{
 					Command: data[offset+1] >> 1 & 0x7,

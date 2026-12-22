@@ -646,6 +646,27 @@ func TestPacketDot11HTControl(t *testing.T) {
 	}
 }
 
+// TestDot11HTControlMFSI checks MFSI, which is in bits 6 to 8 of an HT Control
+// field in HT format.
+func TestDot11HTControlMFSI(t *testing.T) {
+	for mfsi := uint8(0); mfsi < 8; mfsi++ {
+		frame := make([]byte, 24, 34)
+		frame[0] = 0xc8                               // QoS null
+		frame[1] = 0x80                               // HT Control present
+		frame = append(frame, 0, 0)                   // QoS Control
+		frame = append(frame, mfsi<<6, mfsi>>2, 0, 0) // HT Control
+		frame = append(frame, 0x00, 0x00, 0x00, 0x00) // FCS
+
+		dot11 := &Dot11{}
+		if err := dot11.DecodeFromBytes(frame, gopacket.NilDecodeFeedback); err != nil {
+			t.Fatal(err)
+		}
+		if got := dot11.HTControl.HT.LinkAdapationControl.MFSI; got != mfsi {
+			t.Errorf("MFSI = %d, want %d", got, mfsi)
+		}
+	}
+}
+
 func TestInformationElement(t *testing.T) {
 	bin := []byte{
 		0, 0,
