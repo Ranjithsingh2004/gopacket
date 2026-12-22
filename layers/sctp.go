@@ -507,9 +507,11 @@ type SCTPSack struct {
 	SCTPChunk
 	CumulativeTSNAck               uint32
 	AdvertisedReceiverWindowCredit uint32
-	NumGapACKs, NumDuplicateTSNs   uint16
-	GapACKs                        []uint16
-	DuplicateTSNs                  []uint32
+	// NumGapACKs is the number of Gap Ack Blocks, so half the length of GapACKs.
+	NumGapACKs, NumDuplicateTSNs uint16
+	// GapACKs has the start and the end offset of each Gap Ack Block in turn.
+	GapACKs       []uint16
+	DuplicateTSNs []uint32
 }
 
 // LayerType return LayerTypeSCTPSack
@@ -539,8 +541,8 @@ func decodeSCTPSack(data []byte, p gopacket.PacketBuilder) error {
 	// should be small (< sc.ActualLength)
 	gapAcks := sc.SCTPChunk.ActualLength / 2
 	dupTSNs := (sc.SCTPChunk.ActualLength - gapAcks*2) / 4
-	if gapAcks > int(sc.NumGapACKs) {
-		gapAcks = int(sc.NumGapACKs)
+	if gapAcks > 2*int(sc.NumGapACKs) {
+		gapAcks = 2 * int(sc.NumGapACKs)
 	}
 	if dupTSNs > int(sc.NumDuplicateTSNs) {
 		dupTSNs = int(sc.NumDuplicateTSNs)
@@ -551,10 +553,10 @@ func decodeSCTPSack(data []byte, p gopacket.PacketBuilder) error {
 
 	// Counts are attacker-controlled; reject them if the chunk can't hold
 	// the entries they announce.
-	if 2*int(sc.NumGapACKs)+4*int(sc.NumDuplicateTSNs) > len(bytesRemaining) {
+	if 4*int(sc.NumGapACKs)+4*int(sc.NumDuplicateTSNs) > len(bytesRemaining) {
 		return errors.New("SCTP sack counts exceed chunk length")
 	}
-	for i := 0; i < int(sc.NumGapACKs); i++ {
+	for i := 0; i < 2*int(sc.NumGapACKs); i++ {
 		sc.GapACKs = append(sc.GapACKs, binary.BigEndian.Uint16(bytesRemaining[:2]))
 		bytesRemaining = bytesRemaining[2:]
 	}
@@ -568,6 +570,9 @@ func decodeSCTPSack(data []byte, p gopacket.PacketBuilder) error {
 
 // SerializeTo is for gopacket.SerializableLayer.
 func (sc SCTPSack) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
+	if len(sc.GapACKs)%2 != 0 {
+		return fmt.Errorf("SCTP sack has %d gap ack offsets, need a start and an end for each block", len(sc.GapACKs))
+	}
 	length := 16 + 2*len(sc.GapACKs) + 4*len(sc.DuplicateTSNs)
 	bytes, err := b.PrependBytes(roundUpToNearest4(length))
 	if err != nil {
@@ -578,7 +583,7 @@ func (sc SCTPSack) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.Seriali
 	binary.BigEndian.PutUint16(bytes[2:4], uint16(length))
 	binary.BigEndian.PutUint32(bytes[4:8], sc.CumulativeTSNAck)
 	binary.BigEndian.PutUint32(bytes[8:12], sc.AdvertisedReceiverWindowCredit)
-	binary.BigEndian.PutUint16(bytes[12:14], uint16(len(sc.GapACKs)))
+	binary.BigEndian.PutUint16(bytes[12:14], uint16(len(sc.GapACKs)/2))
 	binary.BigEndian.PutUint16(bytes[14:16], uint16(len(sc.DuplicateTSNs)))
 	for i, v := range sc.GapACKs {
 		binary.BigEndian.PutUint16(bytes[16+i*2:], v)
