@@ -797,7 +797,10 @@ func (d *DNS) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOpt
 	}
 	binary.BigEndian.PutUint16(bytes, d.ID)
 	bytes[2] = byte((b2i(d.QR) << 7) | (int(d.OpCode) << 3) | (b2i(d.AA) << 2) | (b2i(d.TC) << 1) | b2i(d.RD))
-	bytes[3] = byte((b2i(d.RA) << 7) | (int(d.Z) << 4) | int(d.ResponseCode))
+	// The header holds the low 4 bits of the response code. The upper bits of
+	// an extended one are in the TTL of the OPT record (RFC 6891 section
+	// 6.1.3) and must not end up in Z and RA.
+	bytes[3] = byte((b2i(d.RA) << 7) | (int(d.Z) << 4) | int(d.ResponseCode&0xF))
 
 	if opts.FixLengths {
 		d.QDCount = uint16(len(d.Questions))

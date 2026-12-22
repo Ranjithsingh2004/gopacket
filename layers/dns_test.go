@@ -152,6 +152,30 @@ func TestParseDNSBadVers(t *testing.T) {
 	}
 }
 
+// TestEncodeDNSExtendedResponseCode checks that the upper bits of an extended
+// response code do not overwrite Z and RA in the header.
+func TestEncodeDNSExtendedResponseCode(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		data []byte
+	}{
+		{"BADVERS", testParseDNSBadVers},
+		{"BADCOOKIE", testParseDNSBadCookie},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := gopacket.NewPacket(test.data, LinkTypeNull, testDecodeOptions)
+			dns := p.Layer(LayerTypeDNS).(*DNS)
+			buf := gopacket.NewSerializeBuffer()
+			if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, dns); err != nil {
+				t.Fatal(err)
+			}
+			if want := dns.LayerContents(); !bytes.Equal(buf.Bytes(), want) {
+				t.Errorf("got  %x\nwant %x", buf.Bytes(), want)
+			}
+		})
+	}
+}
+
 var testParseDNSBadCookie = []byte{
 	0x02, 0x00, 0x00, 0x00, // PF_INET
 	0x45, 0x00, 0x00, 0x54, 0xfe, 0xaa, 0x00, 0x00, 0x40, 0x11, 0x00, 0x00, 0x7f, 0x00, 0x00, 0x01,
