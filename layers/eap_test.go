@@ -7,6 +7,7 @@
 package layers
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -44,5 +45,38 @@ func TestPacketEAPIdentityPadded(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("EAP packet processing failed:\ngot  :\n%#v\n\nwant :\n%#v\n\n", got, want)
+	}
+}
+
+// TestEAPSerializeFixLengths checks that packets serialized with FixLengths
+// carry the length of the whole EAP packet and decode to what they were built
+// from.
+func TestEAPSerializeFixLengths(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		eap  EAP
+		want []byte
+	}{
+		{"success", EAP{Code: EAPCodeSuccess, Id: 7}, []byte{3, 7, 0, 4}},
+		{"identity request without data", EAP{Code: EAPCodeRequest, Id: 1, Type: EAPTypeIdentity}, []byte{1, 1, 0, 5, 1}},
+		{"identity response", EAP{Code: EAPCodeResponse, Id: 1, Type: EAPTypeIdentity, TypeData: []byte("bob")}, []byte{2, 1, 0, 8, 1, 'b', 'o', 'b'}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			buf := gopacket.NewSerializeBuffer()
+			if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true}, &test.eap); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), test.want) {
+				t.Errorf("got  %x\nwant %x", buf.Bytes(), test.want)
+			}
+			p := gopacket.NewPacket(buf.Bytes(), LayerTypeEAP, gopacket.Default)
+			if p.ErrorLayer() != nil {
+				t.Fatal("Failed to decode packet:", p.ErrorLayer().Error())
+			}
+			got := p.Layer(LayerTypeEAP).(*EAP)
+			if got.Type != test.eap.Type || !bytes.Equal(got.TypeData, test.eap.TypeData) {
+				t.Errorf("decoded type %v data %q, want %v %q", got.Type, got.TypeData, test.eap.Type, test.eap.TypeData)
+			}
+		})
 	}
 }

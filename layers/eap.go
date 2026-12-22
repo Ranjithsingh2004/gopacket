@@ -79,12 +79,13 @@ func (e *EAP) DecodeFromBytes(data []byte, df gopacket.DecodeFeedback) error {
 // SerializationBuffer, implementing gopacket.SerializableLayer.
 // See the docs for gopacket.SerializableLayer for more info.
 func (e *EAP) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
-	if opts.FixLengths {
-		e.Length = uint16(len(e.TypeData) + 1)
+	size := 4
+	if e.Type != EAPTypeNone || len(e.TypeData) > 0 {
+		size += 1 + len(e.TypeData)
 	}
-	size := len(e.TypeData) + 4
-	if size > 4 {
-		size++
+	if opts.FixLengths {
+		// RFC 3748 section 4: Length covers Code, Identifier and Length too.
+		e.Length = uint16(size)
 	}
 	bytes, err := b.PrependBytes(size)
 	if err != nil {
