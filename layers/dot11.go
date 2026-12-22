@@ -1692,14 +1692,25 @@ func (d *Dot11InformationElement) String() string {
 
 func (m Dot11InformationElement) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
 	length := len(m.Info) + len(m.OUI)
-	if buf, err := b.PrependBytes(2 + length); err != nil {
-		return err
-	} else {
-		buf[0] = uint8(m.ID)
-		buf[1] = uint8(length)
-		copy(buf[2:], m.OUI)
-		copy(buf[2+len(m.OUI):], m.Info)
+	// The extension ID is the first byte of an extension element. 0 is
+	// reserved, and is also what an element without one decodes to.
+	hasExtensionID := m.ID == 255 && m.ExtensionID != 0
+	if hasExtensionID {
+		length++
 	}
+	buf, err := b.PrependBytes(2 + length)
+	if err != nil {
+		return err
+	}
+	buf[0] = uint8(m.ID)
+	buf[1] = uint8(length)
+	offset := 2
+	if hasExtensionID {
+		buf[offset] = uint8(m.ExtensionID)
+		offset++
+	}
+	offset += copy(buf[offset:], m.OUI)
+	copy(buf[offset:], m.Info)
 	return nil
 }
 

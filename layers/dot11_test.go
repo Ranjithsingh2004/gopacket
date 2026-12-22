@@ -651,6 +651,8 @@ func TestInformationElement(t *testing.T) {
 		0, 0,
 		0, 2, 1, 3,
 		221, 5, 1, 2, 3, 4, 5,
+		255, 4, 35, 1, 2, 3,
+		255, 1, 35,
 	}
 	pkt := gopacket.NewPacket(bin, LayerTypeDot11InformationElement, gopacket.NoCopy)
 
