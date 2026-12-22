@@ -160,3 +160,27 @@ func TestPacketICMPv6EchoRequest(t *testing.T) {
 	}
 	testSerialization(t, p, testPacketICMPv6EchoRequest)
 }
+
+// TestICMPv6OptionsSerializeOrder checks that options are written in the order
+// they are listed in, and decoded in.
+func TestICMPv6OptionsSerializeOrder(t *testing.T) {
+	ra := &ICMPv6RouterAdvertisement{
+		HopLimit: 64,
+		Options: ICMPv6Options{
+			{Type: ICMPv6OptSourceAddress, Data: []byte{0x02, 0, 0, 0, 0, 1}},
+			{Type: ICMPv6OptMTU, Data: []byte{0, 0, 0, 0, 0x05, 0xdc}},
+		},
+	}
+	want := []byte{
+		64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		1, 1, 0x02, 0, 0, 0, 0, 1,
+		5, 1, 0, 0, 0, 0, 0x05, 0xdc,
+	}
+	buf := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, ra); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), want) {
+		t.Errorf("got  %x\nwant %x", buf.Bytes(), want)
+	}
+}
