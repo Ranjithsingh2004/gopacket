@@ -191,3 +191,30 @@ func TestDHCPv6EncodeReusedBuffer(t *testing.T) {
 		}
 	}
 }
+
+// TestDHCPv6FixLengths checks that FixLengths makes the options fit their data,
+// whether Length was never set or is left over from other data.
+func TestDHCPv6FixLengths(t *testing.T) {
+	d := &DHCPv6{
+		MsgType:       DHCPv6MsgTypeSolicit,
+		TransactionID: []byte{1, 2, 3},
+		Options: DHCPv6Options{
+			{Code: DHCPv6OptOro, Data: []byte{0, 23}},
+			{Code: DHCPv6OptElapsedTime, Length: 6, Data: []byte{0, 1}},
+			{Code: DHCPv6OptRapidCommit},
+		},
+	}
+	want := []byte{
+		1, 1, 2, 3,
+		0, 6, 0, 2, 0, 23,
+		0, 8, 0, 2, 0, 1,
+		0, 14, 0, 0,
+	}
+	buf := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true}, d); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), want) {
+		t.Errorf("got  %x\nwant %x", buf.Bytes(), want)
+	}
+}

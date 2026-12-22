@@ -9,6 +9,7 @@ package layers
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 
 	"github.com/gopacket/gopacket"
@@ -144,6 +145,16 @@ func (d *DHCPv6) Len() int {
 // SerializationBuffer, implementing gopacket.SerializableLayer.
 // See the docs for gopacket.SerializableLayer for more info.
 func (d *DHCPv6) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
+	if opts.FixLengths {
+		// Len and the offsets below go by the length of each option.
+		for i := range d.Options {
+			o := &d.Options[i]
+			if len(o.Data) > math.MaxUint16 {
+				return fmt.Errorf("DHCPv6 option %v data length %d too long", o.Code, len(o.Data))
+			}
+			o.Length = uint16(len(o.Data))
+		}
+	}
 	plen := int(d.Len())
 
 	data, err := b.PrependBytes(plen)
