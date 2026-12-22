@@ -6,6 +6,7 @@
 package layers
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -659,5 +660,51 @@ func TestRADIUSPadding(t *testing.T) {
 				t.Errorf("RADIUS attributes in %s:\ngot  :\n%#v\n\nwant :\n%#v\n\n", tt.name, radius.Attributes, want)
 			}
 		})
+	}
+}
+
+// TestRADIUSFixLengths checks that a packet serialized with FixLengths decodes
+// to the attributes it was built from.
+func TestRADIUSFixLengths(t *testing.T) {
+	radius := &RADIUS{
+		Code: RADIUSCodeAccessRequest,
+		Attributes: []RADIUSAttribute{
+			{Type: RADIUSAttributeTypeUserName, Value: []byte("Admin")},
+			{Type: RADIUSAttributeTypeReplyMessage, Value: bytes.Repeat([]byte{'x'}, 253)},
+		},
+	}
+	want := []RADIUSAttribute{
+		{Type: RADIUSAttributeTypeUserName, Length: 7, Value: radius.Attributes[0].Value},
+		{Type: RADIUSAttributeTypeReplyMessage, Length: 255, Value: radius.Attributes[1].Value},
+	}
+
+	buf := gopacket.NewSerializeBuffer()
+	opts := gopacket.SerializeOptions{FixLengths: true}
+	if err := gopacket.SerializeLayers(buf, opts, radius); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(radius.Attributes, want) {
+		t.Errorf("attributes after serialization:\ngot  :\n%#v\n\nwant :\n%#v\n\n", radius.Attributes, want)
+	}
+
+	p := gopacket.NewPacket(buf.Bytes(), LayerTypeRADIUS, gopacket.Default)
+	if p.ErrorLayer() != nil {
+		t.Fatal("Failed to decode packet:", p.ErrorLayer().Error())
+	}
+	if got := p.Layer(LayerTypeRADIUS).(*RADIUS).Attributes; !reflect.DeepEqual(got, want) {
+		t.Errorf("decoded attributes:\ngot  :\n%#v\n\nwant :\n%#v\n\n", got, want)
+	}
+}
+
+// TestRADIUSAttributeValueTooLong checks that a value which does not fit an
+// attribute next to its Type and Length is refused.
+func TestRADIUSAttributeValueTooLong(t *testing.T) {
+	radius := &RADIUS{
+		Code:       RADIUSCodeAccessRequest,
+		Attributes: []RADIUSAttribute{{Type: RADIUSAttributeTypeReplyMessage, Value: make([]byte, 254)}},
+	}
+	buf := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true}, radius); err == nil {
+		t.Error("254 byte attribute value serialized without error")
 	}
 }

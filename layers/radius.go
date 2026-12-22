@@ -515,12 +515,15 @@ func (radius *RADIUS) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.Seri
 	copy(data[4:20], radius.Authenticator[:])
 
 	pos := radiusMinimumRecordSizeInBytes
-	for _, v := range radius.Attributes {
+	for i := range radius.Attributes {
+		v := &radius.Attributes[i]
 		if opts.FixLengths {
-			v.Length, err = attributeValueLength(v.Value)
+			vlen, err := attributeValueLength(v.Value)
 			if err != nil {
 				return err
 			}
+			// RFC 2865 section 5: Length covers the Type and Length octets too.
+			v.Length = vlen + RADIUSAttributeLength(radiusAttributesMinimumRecordSizeInBytes)
 		}
 
 		data[pos] = byte(v.Type)
@@ -695,7 +698,8 @@ func decodeRADIUS(data []byte, p gopacket.PacketBuilder) error {
 
 func attributeValueLength(v []byte) (RADIUSAttributeLength, error) {
 	n := len(v)
-	if n > 255 {
+	// Type and Length take 2 of the 255 octets an attribute can have.
+	if n > 255-radiusAttributesMinimumRecordSizeInBytes {
 		return 0, fmt.Errorf("RADIUS attribute value length %d too long", n)
 	} else {
 		return RADIUSAttributeLength(n), nil
