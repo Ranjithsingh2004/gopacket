@@ -888,6 +888,8 @@ func TestDot11SerializeHeaderLength(t *testing.T) {
 		{"three address data", frame([]byte{0x08, 0x01, 0x00, 0x00}, addr(1), addr(2), addr(3), []byte{0x10, 0x00}, llc, fcs)},
 		{"four address null", frame([]byte{0x48, 0x03, 0x00, 0x00}, addr(1), addr(2), addr(3), []byte{0x10, 0x00}, addr(4), fcs)},
 		{"four address data", frame([]byte{0x08, 0x03, 0x00, 0x00}, addr(1), addr(2), addr(3), []byte{0x10, 0x00}, addr(4), llc, fcs)},
+		{"three address QoS data", frame([]byte{0x88, 0x01, 0x00, 0x00}, addr(1), addr(2), addr(3), []byte{0x10, 0x00}, []byte{0x76, 0x2a}, llc, fcs)},
+		{"four address QoS data", frame([]byte{0x88, 0x03, 0x00, 0x00}, addr(1), addr(2), addr(3), []byte{0x10, 0x00}, addr(4), []byte{0x05, 0x00}, llc, fcs)},
 	}
 
 	buf := gopacket.NewSerializeBuffer()
