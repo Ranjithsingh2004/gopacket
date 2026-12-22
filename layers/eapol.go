@@ -49,7 +49,13 @@ func (e *EAPOL) DecodeFromBytes(data []byte, df gopacket.DecodeFeedback) error {
 // SerializeTo writes the serialized form of this layer into the
 // SerializationBuffer, implementing gopacket.SerializableLayer
 func (e *EAPOL) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
-	bytes, _ := b.PrependBytes(4)
+	if opts.FixLengths {
+		e.Length = uint16(len(b.Bytes()))
+	}
+	bytes, err := b.PrependBytes(4)
+	if err != nil {
+		return err
+	}
 	bytes[0] = e.Version
 	bytes[1] = byte(e.Type)
 	binary.BigEndian.PutUint16(bytes[2:], e.Length)
@@ -255,6 +261,13 @@ func (ek *EAPOLKey) DecodeFromBytes(data []byte, df gopacket.DecodeFeedback) err
 // SerializationBuffer, implementing gopacket.SerializableLayer.
 // See the docs for gopacket.SerializableLayer for more info.
 func (ek *EAPOLKey) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
+	if opts.FixLengths {
+		ek.KeyDataLength = uint16(len(ek.EncryptedKeyData))
+		if !ek.HasEncryptedKeyData {
+			// key data that is not encrypted is in the layers that follow
+			ek.KeyDataLength += uint16(len(b.Bytes()))
+		}
+	}
 	buf, err := b.PrependBytes(eapolKeyFrameLen + len(ek.EncryptedKeyData))
 	if err != nil {
 		return err

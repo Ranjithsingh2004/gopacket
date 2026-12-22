@@ -167,3 +167,41 @@ func TestPacketEAPOLBodyBoundedByLength(t *testing.T) {
 		t.Errorf("trailing bytes: got %d layers, want 3", got)
 	}
 }
+
+// TestEAPOLSerializeFixLengths checks the length fields that FixLengths sets,
+// with key data in the layers behind the EAPOLKey and with encrypted key data.
+func TestEAPOLSerializeFixLengths(t *testing.T) {
+	rsn := &Dot11InformationElement{ID: Dot11InformationElementIDVendor, OUI: []byte{0x00, 0x0f, 0xac, 0x04}, Info: make([]byte, 16)}
+	for _, test := range []struct {
+		name                       string
+		key                        *EAPOLKey
+		payload                    []gopacket.SerializableLayer
+		wantLength, wantDataLength uint16
+	}{
+		{"no key data", &EAPOLKey{}, nil, eapolKeyFrameLen, 0},
+		{"key data", &EAPOLKey{}, []gopacket.SerializableLayer{rsn}, eapolKeyFrameLen + 22, 22},
+		{"encrypted key data", &EAPOLKey{HasEncryptedKeyData: true, EncryptedKeyData: make([]byte, 56)}, nil, eapolKeyFrameLen + 56, 56},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			layers := append([]gopacket.SerializableLayer{&EAPOL{Version: 2, Type: EAPOLTypeKey}, test.key}, test.payload...)
+			buf := gopacket.NewSerializeBuffer()
+			if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true}, layers...); err != nil {
+				t.Fatal(err)
+			}
+			p := gopacket.NewPacket(buf.Bytes(), LayerTypeEAPOL, gopacket.Default)
+			if p.ErrorLayer() != nil {
+				t.Fatal("Failed to decode packet:", p.ErrorLayer().Error())
+			}
+			if got := p.Layer(LayerTypeEAPOL).(*EAPOL).Length; got != test.wantLength {
+				t.Errorf("EAPOL length %d, want %d", got, test.wantLength)
+			}
+			key, ok := p.Layer(LayerTypeEAPOLKey).(*EAPOLKey)
+			if !ok {
+				t.Fatal("no EAPOLKey layer")
+			}
+			if key.KeyDataLength != test.wantDataLength {
+				t.Errorf("key data length %d, want %d", key.KeyDataLength, test.wantDataLength)
+			}
+		})
+	}
+}
